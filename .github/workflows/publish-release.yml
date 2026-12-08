@@ -1,0 +1,101 @@
+name: Publish tested installers
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful installer workflow run ID
+        required: true
+      version:
+        description: Release version (for example 0.3.5)
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Verify the build and download its installers
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          metadata=$(gh run view "$BUILD_RUN" --json conclusion,headSha,workflowName)
+          [[ $(jq -r '.conclusion' <<< "$metadata") == success ]]
+          [[ $(jq -r '.workflowName' <<< "$metadata") == 'Build unsigned installers' ]]
+          sha=$(jq -r '.headSha' <<< "$metadata")
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
+          gh run download "$BUILD_RUN" --pattern '*-unsigned' --dir installers
+          pick() {
+            local source
+            source=$(find "installers/$1" -type f -name "$2" -print -quit)
+            if [[ -z "$source" ]]; then
+              echo "Missing $2 in $1" >&2
+              find installers -maxdepth 4 -type f >&2
+              return 1
+            fi
+            cp "$source" "$3"
+          }
+          pick windows-exe-unsigned "Transcript Reminder-$VERSION-Setup.exe" "TranscriptReminder-$VERSION-Windows-Setup.exe"
+          pick windows-msi-unsigned "Transcript Reminder-$VERSION.msi" "TranscriptReminder-$VERSION-Windows.msi"
+          pick macos-dmg-unsigned "Transcript Reminder-1.0.0.dmg" "TranscriptReminder-$VERSION-macOS.dmg"
+          pick browser-extension-unsigned "TranscriptReminder-$VERSION-Browser.zip" "TranscriptReminder-$VERSION-Browser.zip"
+          unzip -tq "TranscriptReminder-$VERSION-Browser.zip"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_SHA }}
+          path: clean-source
+      - name: Package source, guides and installers
+        run: |
+          set -euo pipefail
+          bundle="TranscriptReminder-$VERSION-complete"
+          mkdir -p "$bundle/source" "$bundle/installers"
+          git -C clean-source archive --format=tar HEAD | tar -xf - -C "$bundle/source"
+          cp "TranscriptReminder-$VERSION-Windows-Setup.exe" \
+             "TranscriptReminder-$VERSION-Windows.msi" \
+             "TranscriptReminder-$VERSION-macOS.dmg" \
+             "TranscriptReminder-$VERSION-Browser.zip" "$bundle/installers/"
+          cat > "$bundle/PAKETLAS.md" <<'PACKAGE'
+          # Transcript Reminder – komplett paket
+
+          `source/` innehåller källkod, svenska och engelska installationsguider, tester och licensinformation. `installers/` innehåller Windows EXE/MSI, macOS DMG och webbläsartillägget för Chrome och Edge.
+
+          Paketet innehåller ingen Git-historik. Installationsfilerna är osignerade. Läs `source/README.md` eller `source/README.en.md` före installation.
+          PACKAGE
+          (
+            cd "$bundle"
+            find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt > /dev/null
+          )
+          test ! -e "$bundle/source/.git"
+          zip -q -r -9 "$bundle.zip" "$bundle"
+          unzip -tq "$bundle.zip"
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Osignerad testversion för Windows och macOS.
+
+          **Nytt.** Panelen visas på mötesfönstrets skärm när det går att identifiera fönstret. Påminnelseljudet spelas två gånger och klick i appen ger ett kort ljud. Assets innehåller även ett komplett ZIP-paket med källkod, guider, checksummor och alla installationsfiler.
+
+          **Windows.** Kör EXE-installern för att starta appen direkt och få installationsloggen i Hämtade filer.
+
+          **Mac med Apple-chip.** Dra appen från DMG-filen till Program och öppna den där. Ge appen åtkomst under Systeminställningar → Integritet och säkerhet → Hjälpmedel för möten i Teams- och Zoom-apparna.
+
+          **Möten i Chrome och Edge.** Hämta Browser.zip för Teams, Zoom och Google Meet på webben, inklusive Meet installerad som webbapp. Packa upp den i en mapp du kan behålla. Öppna webbläsarens tilläggssida, aktivera utvecklarläget och välj den uppackade mappen via **Läs in okomprimerat**. Starta Transcript Reminder och öppna eller ladda om mötesfliken.
+
+          **Påminnelser.** Välj **Nej, påminn om 2 min** för att få frågan igen under mötet, eller **Behövs inte** för att slippa fler frågor under det mötet.
+
+          **Licens.** Projektets egen kod omfattas av MIT-licensen. Tredjepartskomponenter behåller sina egna licenser.
+          NOTES
+          printf '\n[Bygg och tester](https://github.com/%s/actions/runs/%s)\n' "$GH_REPO" "$BUILD_RUN" >> notes.md
+          gh release create "v$VERSION" "TranscriptReminder-$VERSION-Windows-Setup.exe" "TranscriptReminder-$VERSION-Windows.msi" "TranscriptReminder-$VERSION-macOS.dmg" "TranscriptReminder-$VERSION-Browser.zip" "TranscriptReminder-$VERSION-complete.zip" \
+            --title "Transcript Reminder $VERSION" --target "$BUILD_SHA" --notes-file notes.md --prerelease

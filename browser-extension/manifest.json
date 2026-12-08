@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Transcript Reminder",
+  "description": "Låter Transcript Reminder känna igen pågående Teams-, Zoom- och Google Meet-möten i webbläsaren.",
+  "version": "0.3.5",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu3SBjtfkdI9VOWn/2UVoHKNLin91VXVXO/DKth6d/+ChTPAa2AJnl1eK6P93IGAMA+G87eLQzB76/q9SX1dA97Hqwvn94pbrJhqR9O/KBMXOo4gdEaxP9otBG+IC3Lz8tKN4Y/g1HunnFtJVxRecsJz0LzCvhqgaOzbzErsaf6wdtJeeYG2pHCnFU+NwAP4W2i88Wkb2pRDM4rjSgQRYKMonIlWo92MXyGQslxZQrsnIjEjAYRygrYQSbeCs9e9x1Bt9+JvfR5SXQhjJzfMyfQvbORZ2jMXrQoSpC5L7EVp73Fp1S+cBQRX16MJCqQUQNDStea90kMsTlcbieKZqQwIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.cloud.microsoft/*",
+        "https://teams.live.com/*",
+        "https://*.zoom.us/wc*",
+        "https://*.zoom.com/wc*"
+      ],
+      "js": ["detection.js", "content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}
