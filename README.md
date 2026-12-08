@@ -6,6 +6,12 @@ Transcript Reminder påminner dig om att starta transkriberingen när du går me
 
 Appen och Windows-installationsprogrammet använder svenska när datorns användarspråk är svenska. För engelska och andra språk visas engelska texter.
 
+## Så ser påminnelsen ut
+
+<img src="docs/screenshots/reminder-panel-en.png" alt="Engelsk förhandsbild av påminnelsen under ett möte" width="360">
+
+Bilden visar den engelska panelen med valen för att bekräfta, skjuta upp eller hoppa över transkribering för mötet.
+
 ## Mötesstöd i 0.3.5
 
 | Mötestjänst | Skrivbordsapp på Windows och macOS | Webb i Chrome och Edge |

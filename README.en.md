@@ -6,6 +6,12 @@ Transcript Reminder reminds you to start transcription when you join a meeting. 
 
 The app and Windows installer use Swedish when your user interface language is Swedish. They use English for English and other languages.
 
+## Reminder preview
+
+<img src="docs/screenshots/reminder-panel-en.png" alt="English preview of the reminder during a meeting" width="360">
+
+The panel lets you confirm transcription, postpone the question or skip it for this meeting.
+
 ## Meeting support in 0.3.5
 
 | Service | Desktop app on Windows and macOS | Web in Chrome and Edge |
