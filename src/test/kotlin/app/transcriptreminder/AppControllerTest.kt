@@ -16,6 +16,8 @@ import app.transcriptreminder.platform.PlatformServices
 import app.transcriptreminder.platform.MeetingWindowLocator
 import app.transcriptreminder.platform.UnsupportedAutostartManager
 import app.transcriptreminder.settings.SettingsStore
+import java.util.UUID
+import java.util.prefs.Preferences
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,6 +52,7 @@ class AppControllerTest {
         advanceTimeBy(2_500)
         runCurrent()
         assertTrue(controller.state.value.panelVisible)
+        assertTrue(controller.state.value.reminderPanel)
         assertEquals(1, meeting.notifications)
         return controller
     }
@@ -80,8 +83,26 @@ class AppControllerTest {
             advanceTimeBy(1)
             runCurrent()
             assertTrue(controller.state.value.panelVisible)
+            assertTrue(controller.state.value.reminderPanel)
             assertEquals(MeetingStatus.UNCONFIRMED, controller.state.value.status)
             assertEquals(2 + index, meeting.notifications)
+        }
+    }
+
+    @Test fun placementDefaultsToCenterAndTheChosenSettingSurvivesReopening() = runTest {
+        val prefs = Preferences.userRoot().node("app/transcriptreminder-tests/${UUID.randomUUID()}")
+        try {
+            val settings = SettingsStore(prefs)
+            val controller = AppController(
+                PlatformServices(Meeting(), UnsupportedAutostartManager()), null, Strings.forLocale(), settings,
+                allowWithoutAutostart = true, scope = backgroundScope, sounds = SilentSounds,
+            )
+            assertTrue(controller.state.value.centerReminderOnMeetingScreen)
+            controller.setCenterReminderOnMeetingScreen(false)
+            assertFalse(controller.state.value.centerReminderOnMeetingScreen)
+            assertFalse(SettingsStore(prefs).centerReminderOnMeetingScreen)
+        } finally {
+            prefs.removeNode()
         }
     }
 

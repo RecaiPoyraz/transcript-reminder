@@ -33,7 +33,9 @@ class AppController(
     private val monitor = MeetingMonitor(services.detectors.size)
     private var sessionCount = 0L
     private var snoozeJob: Job? = null
-    private val mutable = MutableStateFlow(AppState())
+    private val mutable = MutableStateFlow(
+        AppState(centerReminderOnMeetingScreen = settings.centerReminderOnMeetingScreen)
+    )
     val state: StateFlow<AppState> = mutable
 
     fun start() {
@@ -74,14 +76,17 @@ class AppController(
         snoozeJob?.cancel()
         val session = ++sessionCount
         val meetingWindow = windowLocator.find(mutable.value.detectionReason)
-        mutable.update { it.copy(status = MeetingStatus.UNCONFIRMED, activeSession = session, panelVisible = true, aboutVisible = false, snoozedUntil = null, meetingWindow = meetingWindow) }
+        mutable.update {
+            it.copy(status = MeetingStatus.UNCONFIRMED, activeSession = session, panelVisible = true,
+                reminderPanel = true, aboutVisible = false, snoozedUntil = null, meetingWindow = meetingWindow)
+        }
         notifyNow()
     }
 
     @Synchronized
     private fun meetingEnded() {
         snoozeJob?.cancel()
-        mutable.update { it.copy(status = MeetingStatus.IDLE, activeSession = 0, panelVisible = false, snoozedUntil = null, meetingWindow = null) }
+        mutable.update { it.copy(status = MeetingStatus.IDLE, activeSession = 0, panelVisible = false, reminderPanel = false, snoozedUntil = null, meetingWindow = null) }
     }
 
     fun confirm(session: Long = state.value.activeSession) = finishReminder(session, MeetingStatus.CONFIRMED)
@@ -92,29 +97,38 @@ class AppController(
     private fun finishReminder(session: Long, status: MeetingStatus) {
         if (!awaitingAnswer(session)) return
         snoozeJob?.cancel()
-        mutable.update { it.copy(status = status, panelVisible = false, snoozedUntil = null) }
+        mutable.update { it.copy(status = status, panelVisible = false, reminderPanel = false, snoozedUntil = null) }
     }
 
     fun decline(session: Long = state.value.activeSession) = snooze(2, session)
 
-    fun showPanel() = mutable.update { it.copy(panelVisible = true, aboutVisible = false) }
-    fun togglePanel() = mutable.update { it.copy(panelVisible = !it.panelVisible, aboutVisible = false) }
-    fun closePanel() = mutable.update { it.copy(panelVisible = false, aboutVisible = false) }
+    fun showPanel() = mutable.update { it.copy(panelVisible = true, reminderPanel = false, aboutVisible = false) }
+    fun togglePanel() = mutable.update { it.copy(panelVisible = !it.panelVisible, reminderPanel = false, aboutVisible = false) }
+    fun closePanel() = mutable.update { it.copy(panelVisible = false, reminderPanel = false, aboutVisible = false) }
     fun showAbout() = mutable.update { it.copy(panelVisible = true, aboutVisible = true) }
     fun hideAbout() = mutable.update { it.copy(aboutVisible = false) }
+
+    fun setCenterReminderOnMeetingScreen(enabled: Boolean) {
+        settings.centerReminderOnMeetingScreen = enabled
+        mutable.update { it.copy(centerReminderOnMeetingScreen = enabled) }
+    }
 
     @Synchronized
     fun snooze(minutes: Long, session: Long = state.value.activeSession) {
         if (!awaitingAnswer(session)) return
         snoozeJob?.cancel()
         val until = Instant.now().plusSeconds(minutes * 60)
-        mutable.update { it.copy(panelVisible = false, snoozedUntil = until) }
+        mutable.update { it.copy(panelVisible = false, reminderPanel = false, snoozedUntil = until) }
         snoozeJob = scope.launch {
             delay(minutes * 60_000)
             synchronized(this@AppController) {
                 if (isActive && awaitingAnswer(session)) {
-                    mutable.update { it.copy(panelVisible = true, aboutVisible = false, snoozedUntil = null) }
-                    notifyNow(refreshLocation = true)
+                    val meetingWindow = windowLocator.find(mutable.value.detectionReason)
+                    mutable.update {
+                        it.copy(panelVisible = true, reminderPanel = true, aboutVisible = false,
+                            snoozedUntil = null, meetingWindow = meetingWindow ?: it.meetingWindow)
+                    }
+                    notifyNow()
                 }
             }
         }
@@ -137,10 +151,7 @@ class AppController(
         mutable.update { it.copy(autostartEnabled = enabled, autostartWarning = !enabled && !allowWithoutAutostart) }
     }
 
-    private fun notifyNow(refreshLocation: Boolean = false) {
-        if (refreshLocation) windowLocator.find(mutable.value.detectionReason)?.let { bounds ->
-            mutable.update { it.copy(meetingWindow = bounds) }
-        }
+    private fun notifyNow() {
         notifier?.remind(copy.notificationTitle, copy.notificationBody, false)
         if (settings.soundEnabled) sounds.reminder()
     }

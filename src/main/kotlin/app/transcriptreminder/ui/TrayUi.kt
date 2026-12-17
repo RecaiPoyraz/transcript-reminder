@@ -5,12 +5,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
@@ -24,8 +26,10 @@ import app.transcriptreminder.model.AppState
 import app.transcriptreminder.model.MeetingStatus
 import app.transcriptreminder.notifications.AppSounds
 import java.awt.AWTEvent
+import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Point
+import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
@@ -90,17 +94,22 @@ internal fun ApplicationScope.TranscriptReminderUi(controller: AppController, fl
         val width = minOf(390, workWidth)
         val panelHeight = when {
             state.aboutVisible -> 360
-            state.status == MeetingStatus.UNCONFIRMED -> 500
-            else -> 450
+            state.status == MeetingStatus.UNCONFIRMED -> 562
+            else -> 512
         }
         val height = minOf(panelHeight, workHeight)
-        val left = screen.x + insets.left
-        val top = screen.y + insets.top
-        val rightEdge = left + (workWidth - width - 12).coerceAtLeast(0)
-        val x = if (meetingActive) rightEdge
-            else macAnchor?.let { (it.x - width / 2).coerceIn(left, rightEdge) } ?: rightEdge
-        val y = if (isMac) top + 4 else top + (workHeight - height - 12).coerceAtLeast(0)
-        val position = WindowPosition(x.dp, y.dp)
+        val centerReminder = remember(state.reminderPanel, state.activeSession) {
+            state.centerReminderOnMeetingScreen
+        }
+        val meetingScreenKnown = meetingDisplay != null || configurations.size == 1
+        val point = panelPosition(
+            workArea = Rectangle(screen.x + insets.left, screen.y + insets.top, workWidth, workHeight),
+            panelSize = Dimension(width, height),
+            centered = state.reminderPanel && !state.aboutVisible && centerReminder && meetingScreenKnown,
+            isMac = isMac,
+            trayAnchor = macAnchor.takeUnless { meetingActive },
+        )
+        val position = WindowPosition(point.x.dp, point.y.dp)
         val size = DpSize(width.dp, height.dp)
         val panelWindowState = rememberWindowState(position = position, size = size)
         LaunchedEffect(position, size) {
@@ -116,6 +125,7 @@ internal fun ApplicationScope.TranscriptReminderUi(controller: AppController, fl
             alwaysOnTop = true,
             state = panelWindowState
         ) {
+            SideEffect { window.isAutoRequestFocus = !state.reminderPanel || state.aboutVisible }
             DisposableEffect(window) {
                 val clickListener = AWTEventListener { event ->
                     if (event is MouseEvent && event.id == MouseEvent.MOUSE_PRESSED &&
@@ -217,6 +227,21 @@ internal fun ApplicationScope.TranscriptReminderUi(controller: AppController, fl
         }
         if (!state.autostartEnabled && state.autostartWarning) {
             Text(copy.autostartWarning, color = Color(0xFFFFC857), style = MaterialTheme.typography.body2)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = state.centerReminderOnMeetingScreen,
+                role = Role.Switch,
+                onValueChange = controller::setCenterReminderOnMeetingScreen,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(copy.notificationPlacement, style = MaterialTheme.typography.subtitle2)
+                Text(copy.centerOnMeetingScreen, style = MaterialTheme.typography.caption)
+            }
+            Switch(checked = state.centerReminderOnMeetingScreen, onCheckedChange = null)
         }
         state.lastError?.let { Text(it, color = MaterialTheme.colors.error, style = MaterialTheme.typography.caption) }
     }

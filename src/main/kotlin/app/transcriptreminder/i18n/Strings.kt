@@ -10,6 +10,7 @@ data class Copy(
     val description: String, val supportedMeetings: String, val unknownVersion: String,
     val notificationTitle: String, val notificationBody: String, val github: String, val trayUnavailable: String,
     val macAccessibilityRequired: String, val openSettings: String, val detectionDiagnostics: String,
+    val notificationPlacement: String, val centerOnMeetingScreen: String,
 )
 
 object Strings {
@@ -29,7 +30,8 @@ object Strings {
         "GitHub repository",
         "The app could not add its status icon. You can keep this panel open and use the app here.",
         "Allow Transcript Reminder in System Settings → Privacy & Security → Accessibility to detect meetings in supported desktop apps.",
-        "Open System Settings", "Meeting diagnostics"
+        "Open System Settings", "Meeting diagnostics",
+        "Notification placement", "Center on meeting screen"
     )
     private val sv = Copy(
         "Transcript Reminder", "Inget möte upptäckt", "Möte pågår", "Transkribering bekräftad",
@@ -45,6 +47,7 @@ object Strings {
         "GitHub-repository",
         "Appen kunde inte lägga till statusikonen. Du kan låta panelen vara öppen och använda appen här.",
         "Tillåt Transcript Reminder under Systeminställningar → Integritet och säkerhet → Hjälpmedel för att upptäcka möten i skrivbordsappar som stöds.",
-        "Öppna Systeminställningar", "Mötesdiagnostik"
+        "Öppna Systeminställningar", "Mötesdiagnostik",
+        "Notisplacering", "Centrera på mötesskärmen"
     )
 }
